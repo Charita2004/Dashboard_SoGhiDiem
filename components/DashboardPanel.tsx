@@ -55,22 +55,22 @@ type ScopeMode = 'GRADE' | 'CLASS';
 // --- NEW COMPONENT: Toggle Switch (Classic Style + Attention Grabber) ---
 const ViewModeToggle = ({ mode, setMode }: { mode: ViewMode, setMode: (m: ViewMode) => void }) => {
   return (
-    <div className="flex items-center gap-3">
-        {/* Animated Attention Grabber (Kept as requested) */}
-        <div className="hidden md:flex items-center gap-1.5 animate-horizontal-bounce text-orange-500">
+    <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+        {/* Animated Attention Grabber (Hidden on smaller screens to save space) */}
+        <div className="hidden xl:flex items-center gap-1.5 animate-horizontal-bounce text-orange-500">
              <span className="text-[10px] font-bold uppercase tracking-wider bg-orange-100 text-orange-700 px-2 py-0.5 rounded shadow-sm">
                 Chế độ xem
              </span>
              <MoveRight size={20} strokeWidth={2.5} />
         </div>
 
-        {/* The Toggle Container (Reverted to Classic Light Style) */}
+        {/* The Toggle Container */}
         <div className="bg-white p-1 rounded-md flex text-xs font-semibold shadow-sm border border-gray-200">
             {/* Count Button */}
             <button 
                 onClick={() => setMode('COUNT')} 
                 className={`
-                    px-3 py-1 rounded transition-all duration-200
+                    px-2 sm:px-3 py-1 rounded transition-all duration-200 whitespace-nowrap
                     ${mode === 'COUNT' 
                         ? 'bg-blue-900 text-white shadow-sm' 
                         : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
@@ -84,7 +84,7 @@ const ViewModeToggle = ({ mode, setMode }: { mode: ViewMode, setMode: (m: ViewMo
             <button 
                 onClick={() => setMode('PERCENT')} 
                 className={`
-                    px-3 py-1 rounded transition-all duration-200
+                    px-2 sm:px-3 py-1 rounded transition-all duration-200 whitespace-nowrap
                     ${mode === 'PERCENT' 
                         ? 'bg-blue-900 text-white shadow-sm' 
                         : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
@@ -178,9 +178,11 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
     }
   }, [activeTab, currentClassId, user.role, user.assignedSubjects, scopeMode]);
 
-  // Reset to 'ALL' scope when Grade changes
+  // FIX: Explicitly handle scope mode when role changes
   useEffect(() => {
-    if (user.role === 'ADMIN' || user.role === 'GVBM' || user.role === 'GRADE_HEAD') {
+    if (user.role === 'GVCN') {
+        setScopeMode('CLASS'); // Force Class Mode for GVCN
+    } else if (user.role === 'ADMIN' || user.role === 'GVBM' || user.role === 'GRADE_HEAD') {
         onClassChange('ALL');
         setScopeMode('GRADE');
     }
@@ -397,33 +399,78 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
       return `Tỷ lệ: ${((safeValue / total) * 100).toFixed(1)}%`;
   };
 
+  // NEW Custom Tooltip for Stacked 100% Chart
+  const CustomStackedTooltip = ({ active, payload, label }: any) => {
+    if (active && payload && payload.length) {
+      return (
+        <div style={{ fontSize: '12px', borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)', backgroundColor: 'white', padding: '10px' }}>
+          <p className="font-bold text-gray-700 mb-2">{label}</p>
+          {payload.map((entry: any, index: number) => {
+             // entry.value in 100% chart is the normalized range (e.g., [0.5, 0.8]).
+             // We need the original data point to get raw counts.
+             const rawData = entry.payload; 
+             const dataKey = entry.dataKey;
+             const rawValue = rawData[dataKey] || 0;
+             const total = rawData.total || 1; // Prevent div by zero
+             const percent = (rawValue / total) * 100;
+             
+             return (
+               <div key={index} style={{ color: entry.color, marginBottom: '4px' }}>
+                 <span className="font-semibold">{entry.name}:</span> {rawValue} ({percent.toFixed(1)}%)
+               </div>
+             );
+          })}
+        </div>
+      );
+    }
+    return null;
+  };
+
   // Reusable Chart Component
+  // Modified to always be 100% Stacked based on user request
+  // Removed footer annotation
   const renderChart = (data: StatData[], height: number) => (
-    <div style={{ height: `${height}px`, minHeight: '100%' }}>
-        <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} layout="vertical" margin={{ top: 0, right: 30, left: 40, bottom: 0 }} barSize={24}>
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
-                <XAxis type="number" hide />
-                <YAxis type="category" dataKey="name" width={120} tick={{fontSize: 11, fontWeight: 600, fill: '#475569'}} interval={0} />
-                <Tooltip cursor={{fill: 'transparent'}} contentStyle={{fontSize: '12px', borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'}} />
-                <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{fontSize: '11px', paddingTop: '20px'}} />
-                {activeTab === 'SUBJECT' ? (
-                    <>
-                        <Bar dataKey="HTT" name={headers.best} stackId="a" fill={COLORS.BEST} radius={[0, 0, 0, 0]} />
-                        <Bar dataKey="HT" name={headers.good} stackId="a" fill={COLORS.GOOD} />
-                        <Bar dataKey="CHT" name={headers.bad} stackId="a" fill={COLORS.BAD} />
-                        <Bar dataKey="CND" name="Chưa nhập" stackId="a" fill={COLORS.NONE} radius={[0, 4, 4, 0]} />
-                    </>
-                ) : (
-                    <>
-                        <Bar dataKey="T" name={headers.best} stackId="a" fill={COLORS.BEST} radius={[0, 0, 0, 0]} />
-                        <Bar dataKey="D" name={headers.good} stackId="a" fill={COLORS.GOOD} />
-                        <Bar dataKey="C" name={headers.bad} stackId="a" fill={COLORS.BAD} />
-                        <Bar dataKey="CND" name="Chưa nhập" stackId="a" fill={COLORS.NONE} radius={[0, 4, 4, 0]} />
-                    </>
-                )}
-            </BarChart>
-        </ResponsiveContainer>
+    <div style={{ height: `${height}px`, minHeight: '100%' }} className="flex flex-col">
+        <div className="flex-1 min-h-0">
+            <ResponsiveContainer width="100%" height="100%">
+                <BarChart 
+                    data={data} 
+                    layout="vertical" 
+                    margin={{ top: 0, right: 30, left: 40, bottom: 0 }} 
+                    barSize={20}
+                    stackOffset="expand" // Always expand to 100%
+                >
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
+                    <XAxis 
+                        type="number" 
+                        hide={false} // Always show axis for % context
+                        tickFormatter={(val) => `${(val * 100).toFixed(0)}%`}
+                        tick={{fontSize: 10, fill: '#94a3b8'}}
+                        domain={[0, 1]}
+                    />
+                    <YAxis type="category" dataKey="name" width={110} tick={{fontSize: 11, fontWeight: 600, fill: '#475569'}} interval={0} />
+                    
+                    <Tooltip content={<CustomStackedTooltip />} cursor={{fill: 'transparent'}} />
+                    
+                    <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{fontSize: '11px', paddingTop: '10px'}} />
+                    {activeTab === 'SUBJECT' ? (
+                        <>
+                            <Bar dataKey="HTT" name={headers.best} stackId="a" fill={COLORS.BEST} radius={0} />
+                            <Bar dataKey="HT" name={headers.good} stackId="a" fill={COLORS.GOOD} />
+                            <Bar dataKey="CHT" name={headers.bad} stackId="a" fill={COLORS.BAD} />
+                            <Bar dataKey="CND" name="Chưa nhập" stackId="a" fill={COLORS.NONE} radius={0} />
+                        </>
+                    ) : (
+                        <>
+                            <Bar dataKey="T" name={headers.best} stackId="a" fill={COLORS.BEST} radius={0} />
+                            <Bar dataKey="D" name={headers.good} stackId="a" fill={COLORS.GOOD} />
+                            <Bar dataKey="C" name={headers.bad} stackId="a" fill={COLORS.BAD} />
+                            <Bar dataKey="CND" name="Chưa nhập" stackId="a" fill={COLORS.NONE} radius={0} />
+                        </>
+                    )}
+                </BarChart>
+            </ResponsiveContainer>
+        </div>
     </div>
   );
 
@@ -446,16 +493,16 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
 
       return (
         <tr key={row.name} className={rowClass} onClick={() => isClickable && handleSubjectClick(row.name)}>
-            <td className={`px-2 pl-5 py-3.5 flex items-center text-gray-800`}>
-                <span className={isFooter ? 'uppercase tracking-wider text-xs' : 'font-medium'}>
+            <td className={`px-2 pl-4 py-3 flex items-center text-gray-800`}>
+                <span className={`truncate max-w-[140px] xl:max-w-none ${isFooter ? 'uppercase tracking-wider text-xs' : 'font-medium'}`}>
                     {isFooter ? 'Tổng cộng' : row.name}
                 </span>
                 {isClickable && <ArrowDownCircle size={14} className="ml-auto text-blue-300 opacity-0 group-hover:opacity-100 transition-opacity" />}
             </td>
-            <td className={`px-2 py-3.5 text-center cursor-help text-blue-900 ${isFooter ? 'text-lg' : ''}`} title={getTooltipData(valBest, total, mode)}>{formatCellData(valBest, total, mode)}</td>
-            <td className="px-2 py-3.5 text-center text-blue-500 cursor-help" title={getTooltipData(valGood, total, mode)}>{formatCellData(valGood, total, mode)}</td>
-            <td className={`px-2 py-3.5 text-center cursor-help ${valBad && valBad > 0 ? 'text-red-600 bg-red-50/30 font-semibold' : 'text-gray-300'}`} title={getTooltipData(valBad, total, mode)}>{formatCellData(valBad, total, mode)}</td>
-            <td className={`px-2 py-3.5 text-center text-xs cursor-help ${valNone > 0 ? 'text-orange-500 font-bold' : 'text-gray-300'}`} title={getTooltipData(valNone, total, mode)}>{formatCellData(valNone, total, mode)}</td>
+            <td className={`px-1 py-3 text-center cursor-help text-blue-900 ${isFooter ? 'text-lg' : ''}`} title={getTooltipData(valBest, total, mode)}>{formatCellData(valBest, total, mode)}</td>
+            <td className="px-1 py-3 text-center text-blue-500 cursor-help" title={getTooltipData(valGood, total, mode)}>{formatCellData(valGood, total, mode)}</td>
+            <td className={`px-1 py-3 text-center cursor-help ${valBad && valBad > 0 ? 'text-red-600 bg-red-50/30 font-semibold' : 'text-gray-300'}`} title={getTooltipData(valBad, total, mode)}>{formatCellData(valBad, total, mode)}</td>
+            <td className={`px-1 py-3 text-center text-xs cursor-help ${valNone > 0 ? 'text-orange-500 font-bold' : 'text-gray-300'}`} title={getTooltipData(valNone, total, mode)}>{formatCellData(valNone, total, mode)}</td>
         </tr>
       );
   }
@@ -490,36 +537,36 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
   return (
     <div className="h-full flex flex-col animate-in fade-in duration-300 bg-[#f5f7fa]">
       
-      {/* 1. New Filter Bar Design: Card Style + Grouping + High Visibility Inputs */}
-      <div className="bg-white p-5 rounded-xl shadow-md border border-gray-200 mb-6 flex-shrink-0">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+      {/* 1. New Filter Bar Design: Compact & Flex-wrapped for 14 inch screens */}
+      <div className="bg-white p-4 rounded-xl shadow-md border border-gray-200 mb-4 flex-shrink-0">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             
-            {/* Filter Groups Container */}
-            <div className="flex flex-col md:flex-row items-start md:items-center gap-6 overflow-x-auto pb-1 md:pb-0">
+            {/* Filter Groups Container - Use Flex Wrap with auto width for left alignment */}
+            <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto mr-auto">
                 
                 {/* GROUP 1: TIME CONTEXT (Year + Semester) */}
                 <div className="flex items-center gap-3">
-                    {/* Year Select */}
-                    <div className="flex items-center bg-white border border-slate-300 hover:border-blue-500 rounded-md px-3 py-2 transition-colors shadow-sm min-w-[160px]">
-                        <Filter size={16} className="text-slate-500 mr-2" />
-                        <span className="text-xs font-bold text-slate-500 mr-2 whitespace-nowrap">Năm học:</span>
+                    {/* Year Select - COMPACT WIDTH */}
+                    <div className="flex items-center bg-white border border-slate-300 hover:border-blue-500 rounded-md px-3 py-2 transition-colors shadow-sm w-auto min-w-[150px]">
+                        <Filter size={16} className="text-slate-500 mr-2 flex-shrink-0" />
+                        <span className="text-xs font-bold text-slate-500 mr-2 whitespace-nowrap">Năm:</span>
                         <select 
                             value={selectedYear} 
                             onChange={(e) => setSelectedYear(e.target.value)} 
-                            className="bg-transparent text-sm font-bold text-slate-700 outline-none cursor-pointer w-full"
+                            className="bg-transparent text-sm font-bold text-slate-700 outline-none cursor-pointer w-full min-w-0"
                         >
                             <option value="2024-2025">2024-2025</option>
                             <option value="2023-2024">2023-2024</option>
                         </select>
                     </div>
 
-                    {/* Semester Select (New) */}
-                    <div className="flex items-center bg-white border border-slate-300 hover:border-blue-500 rounded-md px-3 py-2 transition-colors shadow-sm min-w-[160px]">
-                        <CalendarClock size={16} className="text-slate-500 mr-2" />
+                    {/* Semester Select - COMPACT WIDTH */}
+                    <div className="flex items-center bg-white border border-slate-300 hover:border-blue-500 rounded-md px-3 py-2 transition-colors shadow-sm w-auto min-w-[150px]">
+                        <CalendarClock size={16} className="text-slate-500 mr-2 flex-shrink-0" />
                         <select 
                             value={selectedTerm} 
                             onChange={(e) => setSelectedTerm(e.target.value)} 
-                            className="bg-transparent text-sm font-bold text-slate-700 outline-none cursor-pointer w-full"
+                            className="bg-transparent text-sm font-bold text-slate-700 outline-none cursor-pointer w-full min-w-0"
                         >
                              <option value="Giữa kì 1">Giữa kì 1</option>
                              <option value="Cuối kì 1">Cuối kì 1</option>
@@ -529,43 +576,44 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
                     </div>
                 </div>
 
-                {/* Divider 1 */}
-                <div className="hidden md:block h-10 w-px bg-gray-200"></div>
+                {/* Divider 1 - Hidden on mobile, visible on desktop */}
+                <div className="hidden lg:block h-8 w-px bg-gray-200 mx-1"></div>
 
-                {/* GROUP 3: VIEW MODE TOGGLE (Moved here from right) */}
+                {/* GROUP 3: VIEW MODE TOGGLE */}
                  {user.role !== 'GVBM' && (
-                    <>
-                        <div className="bg-gray-100 p-1.5 rounded-lg flex shadow-inner">
+                    <div className="flex items-center gap-3">
+                        <div className="bg-gray-100 p-1.5 rounded-lg flex shadow-inner w-auto">
                             <button 
                                 onClick={() => handleScopeChange('GRADE')} 
-                                className={`px-4 py-2 rounded-md text-xs font-bold flex items-center transition-all duration-200 ${scopeMode === 'GRADE' ? 'bg-blue-900 text-white shadow-md transform scale-105' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
+                                className={`px-3 py-2 rounded-md text-xs font-bold flex justify-center items-center transition-all duration-200 ${scopeMode === 'GRADE' ? 'bg-blue-900 text-white shadow-md transform scale-105' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
                             >
-                                <Layout size={14} className="mr-2" /> Tổng hợp Khối
+                                <Layout size={14} className="mr-2" /> <span className="whitespace-nowrap">Tổng hợp Khối</span>
                             </button>
                             <button 
                                 onClick={() => handleScopeChange('CLASS')} 
-                                className={`px-4 py-2 rounded-md text-xs font-bold flex items-center transition-all duration-200 ${scopeMode === 'CLASS' ? 'bg-blue-900 text-white shadow-md transform scale-105' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
+                                className={`px-3 py-2 rounded-md text-xs font-bold flex justify-center items-center transition-all duration-200 ${scopeMode === 'CLASS' ? 'bg-blue-900 text-white shadow-md transform scale-105' : 'text-gray-500 hover:text-gray-800 hover:bg-gray-200'}`}
                             >
-                                <Grid size={14} className="mr-2" /> Chi tiết Lớp
+                                <Grid size={14} className="mr-2" /> <span className="whitespace-nowrap">Chi tiết Lớp</span>
                             </button>
                         </div>
-                        {/* Divider 2 - Between Toggle and Target Context - Hidden for GVCN */}
-                        {user.role !== 'GVCN' && <div className="hidden md:block h-10 w-px bg-gray-200"></div>}
-                    </>
+                    </div>
                 )}
+                
+                {/* Divider 2 */}
+                {user.role !== 'GVCN' && <div className="hidden lg:block h-8 w-px bg-gray-200 mx-1"></div>}
 
-                {/* GROUP 2: TARGET CONTEXT (Grade + Class) - Hidden for GVCN */}
+                {/* GROUP 2: TARGET CONTEXT (Grade + Class) */}
                 {user.role !== 'GVCN' && (
                 <div className="flex items-center gap-3">
-                    {/* Grade Select */}
-                    <div className={`flex items-center border border-slate-300 rounded-md px-3 py-2 shadow-sm min-w-[140px] transition-colors ${(user.role !== 'ADMIN' && user.role !== 'GVBM') ? 'bg-gray-100 cursor-not-allowed opacity-80' : 'bg-white hover:border-blue-500'}`}>
-                        <Layers size={16} className="text-slate-500 mr-2" />
+                    {/* Grade Select - COMPACT */}
+                    <div className={`flex items-center border border-slate-300 rounded-md px-3 py-2 shadow-sm w-auto min-w-[120px] transition-colors ${(user.role !== 'ADMIN' && user.role !== 'GVBM') ? 'bg-gray-100 cursor-not-allowed opacity-80' : 'bg-white hover:border-blue-500'}`}>
+                        <Layers size={16} className="text-slate-500 mr-2 flex-shrink-0" />
                         <span className="text-xs font-bold text-slate-500 mr-2 whitespace-nowrap">Khối:</span>
                         <select 
                             value={selectedGrade} 
                             onChange={(e) => setSelectedGrade(e.target.value)} 
                             disabled={user.role !== 'ADMIN' && user.role !== 'GVBM'} 
-                            className={`bg-transparent text-sm font-bold text-slate-700 outline-none w-full ${(user.role !== 'ADMIN' && user.role !== 'GVBM') ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                            className={`bg-transparent text-sm font-bold text-slate-700 outline-none w-full min-w-0 ${(user.role !== 'ADMIN' && user.role !== 'GVBM') ? 'cursor-not-allowed' : 'cursor-pointer'}`}
                         >
                             <option value="1">Khối 1</option>
                             <option value="2">Khối 2</option>
@@ -575,20 +623,19 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
                         </select>
                     </div>
 
-                     {/* Class Select (Conditional) - Moved here for grouping */}
+                     {/* Class Select - COMPACT */}
                      {user.role !== 'GVBM' && scopeMode === 'CLASS' && (
                          <div className="flex items-center animate-in fade-in slide-in-from-left-2 duration-200">
-                             <div className={`relative flex items-center bg-white border border-slate-300 hover:border-blue-500 rounded-md px-3 py-2 shadow-sm min-w-[140px] ${user.role === 'GVCN' ? 'bg-gray-50 opacity-80 cursor-not-allowed' : ''}`}>
-                                 <Grid size={16} className="text-slate-500 mr-2" />
+                             <div className="relative flex items-center bg-white border border-slate-300 hover:border-blue-500 rounded-md px-3 py-2 shadow-sm w-auto min-w-[140px]">
+                                 <Grid size={16} className="text-slate-500 mr-2 flex-shrink-0" />
                                  <select 
                                     value={currentClassId} 
                                     onChange={(e) => onClassChange(e.target.value)} 
-                                    disabled={user.role === 'GVCN'}
-                                    className={`appearance-none bg-transparent text-slate-700 text-sm font-bold w-full outline-none pr-4 ${user.role === 'GVCN' ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                                    className="appearance-none bg-transparent text-slate-700 text-sm font-bold w-full min-w-0 outline-none pr-4 cursor-pointer"
                                  >
                                      {availableClasses.filter(c => c.id !== 'ALL').map(cls => <option key={cls.id} value={cls.id}>Lớp {cls.name}</option>)}
                                  </select>
-                                 <ChevronDown size={14} className={`absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none`} />
+                                 <ChevronDown size={14} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                              </div>
                          </div>
                     )}
@@ -598,16 +645,16 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
 
             {/* Right Side: Stats & Export */}
-            <div className="flex items-center justify-between xl:justify-end gap-6 border-t xl:border-t-0 border-gray-100 pt-4 xl:pt-0 w-full xl:w-auto">
+            <div className="flex items-center justify-between xl:justify-end gap-6 border-t xl:border-t-0 border-gray-100 pt-3 xl:pt-0 w-full xl:w-auto mt-2 xl:mt-0">
                  <div className="flex flex-col items-end">
-                    <span className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">Tổng số học sinh</span>
-                    <span className="text-3xl font-extrabold text-blue-900 leading-none">{totalStudents}</span>
+                    <span className="text-[10px] uppercase font-bold text-gray-400 tracking-wider whitespace-nowrap">Tổng học sinh</span>
+                    <span className="text-2xl sm:text-3xl font-extrabold text-blue-900 leading-none">{totalStudents}</span>
                  </div>
                  
                  <div className="relative" ref={exportMenuRef}>
                      <div className="flex">
-                        <button onClick={showDropdown ? () => setIsExportMenuOpen(!isExportMenuOpen) : handleExportCurrent} className={`flex items-center px-5 py-2.5 text-white text-sm font-bold rounded-lg shadow-md transition-all active:scale-95 hover:shadow-lg ${showDropdown ? 'bg-emerald-600 hover:bg-emerald-700 pr-3' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
-                            <Download size={18} className="mr-2" /> <span>Xuất Báo Cáo</span> {showDropdown && <ChevronDown size={16} className="ml-2" />}
+                        <button onClick={showDropdown ? () => setIsExportMenuOpen(!isExportMenuOpen) : handleExportCurrent} className={`flex items-center px-4 py-2.5 text-white text-sm font-bold rounded-lg shadow-md transition-all active:scale-95 hover:shadow-lg ${showDropdown ? 'bg-emerald-600 hover:bg-emerald-700 pr-3' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
+                            <Download size={18} className="mr-2" /> <span className="whitespace-nowrap">Xuất Báo Cáo</span> {showDropdown && <ChevronDown size={16} className="ml-2" />}
                         </button>
                      </div>
                      {isExportMenuOpen && (
@@ -649,7 +696,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
       </div>
 
       {/* 2. New Tab Navigation System (Typographic High-Contrast) */}
-      <div className="flex items-center space-x-3 mb-6 px-2 flex-shrink-0">
+      <div className="flex items-center space-x-2 md:space-x-3 mb-4 px-2 flex-shrink-0 overflow-x-auto pb-1">
           {visibleTabs.map((tab) => {
               const isActive = activeTab === tab;
               return (
@@ -657,7 +704,7 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
                       key={tab}
                       onClick={() => setActiveTab(tab)}
                       className={`
-                          px-6 py-3 rounded-lg text-sm font-extrabold transition-all duration-200 border-2
+                          px-4 md:px-6 py-2 md:py-3 rounded-lg text-xs md:text-sm font-extrabold transition-all duration-200 border-2 whitespace-nowrap
                           ${isActive
                               ? 'bg-blue-900 text-white border-blue-900 shadow-md transform scale-105'
                               : 'bg-white text-blue-900 border-blue-900 hover:bg-blue-50'
@@ -675,24 +722,29 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
           
           {isTwoTierLayout ? (
             // === ZONE A + ZONE B LAYOUT (For GRADE_HEAD & ADMIN) ===
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-6">
                 
                 {/* ZONE A: GRADE OVERVIEW */}
                 <div className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
-                    <div className="bg-blue-50/30 px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-blue-900 uppercase tracking-wide border-l-4 border-blue-900 pl-3">
-                            A. BÁO CÁO TỔNG QUAN THEO KHỐI
-                        </h3>
+                    <div className="bg-blue-50/30 px-4 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 className="text-sm font-bold text-blue-900 uppercase tracking-wide border-l-4 border-blue-900 pl-3">
+                                A. BÁO CÁO TỔNG QUAN THEO KHỐI
+                            </h3>
+                            <p className="text-[11px] text-rose-600 font-normal italic pl-4 mt-1">
+                                * Tỷ lệ xếp loại của các môn học
+                            </p>
+                        </div>
                          {/* Zone A Controls - Replaced with New Toggle */}
                          <ViewModeToggle mode={viewModeA} setMode={setViewModeA} />
                     </div>
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-6 p-5">
-                        {/* Zone A Chart */}
-                        <div className="lg:col-span-5 h-[350px]">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-6 p-4">
+                        {/* Zone A Chart - UPDATED TO 100% STACKED */}
+                        <div className="lg:col-span-5 h-[300px] lg:h-[350px]">
                             {renderChart(zoneAStats, 350)}
                         </div>
                         {/* Zone A Table */}
-                        <div className="lg:col-span-7 h-[350px] overflow-auto custom-scrollbar border border-gray-100 rounded-md">
+                        <div className="lg:col-span-7 h-[300px] lg:h-[350px] overflow-auto custom-scrollbar border border-gray-100 rounded-md">
                             <table className="w-full text-sm text-left text-gray-600">
                                 <thead className="text-xs text-gray-500 uppercase bg-gray-50 sticky top-0 z-10 shadow-sm">
                                     <tr>
@@ -713,41 +765,46 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
 
                 {/* ZONE B: SUBJECT ANALYSIS */}
                 <div ref={zoneBRef} className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden scroll-mt-6">
-                    <div className="bg-blue-50/30 px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-4">
-                        <div className="flex items-center gap-4">
-                            <h3 className="text-sm font-bold text-blue-900 uppercase tracking-wide border-l-4 border-blue-900 pl-3">
-                                B. Phân tích Chi tiết theo Môn học
-                            </h3>
-                            {/* Subject Selector Moved Here */}
-                            <div className="flex items-center bg-white border border-blue-200 rounded-md px-2 py-1 shadow-sm">
-                                <span className="text-xs text-gray-500 mr-2 font-semibold">Chọn môn:</span>
-                                <select 
-                                    value={
-                                        ((selectedSubject === 'ALL' || !zoneAStats.some(s => s.name === selectedSubject)) && zoneAStats.length > 0)
-                                        ? zoneAStats[0].name 
-                                        : selectedSubject
-                                    }
-                                    onChange={(e) => setSelectedSubject(e.target.value)}
-                                    className="text-sm font-bold text-blue-900 outline-none cursor-pointer bg-transparent max-w-[150px]"
-                                >
-                                    {zoneAStats.map(stat => (
-                                        <option key={stat.name} value={stat.name}>{stat.name}</option>
-                                    ))}
-                                </select>
+                    <div className="bg-blue-50/30 px-4 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-4 flex-wrap">
+                                <h3 className="text-sm font-bold text-blue-900 uppercase tracking-wide border-l-4 border-blue-900 pl-3">
+                                    B. Phân tích Chi tiết theo Môn học
+                                </h3>
+                                {/* Subject Selector Moved Here */}
+                                <div className="flex items-center bg-white border border-blue-200 rounded-md px-2 py-1 shadow-sm">
+                                    <span className="text-xs text-gray-500 mr-2 font-semibold whitespace-nowrap">Chọn môn:</span>
+                                    <select 
+                                        value={
+                                            ((selectedSubject === 'ALL' || !zoneAStats.some(s => s.name === selectedSubject)) && zoneAStats.length > 0)
+                                            ? zoneAStats[0].name 
+                                            : selectedSubject
+                                        }
+                                        onChange={(e) => setSelectedSubject(e.target.value)}
+                                        className="text-sm font-bold text-blue-900 outline-none cursor-pointer bg-transparent max-w-[150px]"
+                                    >
+                                        {zoneAStats.map(stat => (
+                                            <option key={stat.name} value={stat.name}>{stat.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
                             </div>
+                            <p className="text-[11px] text-rose-600 font-semibold italic pl-4">
+                                * Biểu đồ phân bố tỉ lệ đánh giá (Đơn vị tính: % trên tổng sĩ số mỗi lớp)
+                            </p>
                         </div>
                         
                         {/* Zone B Controls - Replaced with New Toggle */}
                         <ViewModeToggle mode={viewModeB} setMode={setViewModeB} />
                     </div>
                     
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-6 p-5">
-                         {/* Zone B Chart (Comparing Classes) */}
-                        <div className="lg:col-span-5 min-h-[400px]">
-                            {renderChart(zoneBStats, Math.max(400, zoneBStats.length * 50))}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-6 p-4">
+                         {/* Zone B Chart (Comparing Classes) - UPDATED TO 100% STACKED */}
+                        <div className="lg:col-span-5 min-h-[300px]">
+                            {renderChart(zoneBStats, Math.max(300, zoneBStats.length * 40))}
                         </div>
                         {/* Zone B Table (Class List) */}
-                        <div className="lg:col-span-7 h-[400px] overflow-auto custom-scrollbar border border-gray-100 rounded-md">
+                        <div className="lg:col-span-7 h-[300px] lg:h-[400px] overflow-auto custom-scrollbar border border-gray-100 rounded-md">
                              <table className="w-full text-sm text-left text-gray-600">
                                 <thead className="text-xs text-gray-500 uppercase bg-gray-50 sticky top-0 z-10 shadow-sm">
                                     <tr>
@@ -774,20 +831,21 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           ) : (
             // === SINGLE TIER LAYOUT (For GVBM, GVCN) ===
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full min-h-[500px]">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 h-full min-h-[400px]">
                 {/* Left: Chart */}
                 <div className="lg:col-span-5 flex flex-col h-full">
-                    <div className="bg-white border border-gray-200 rounded-lg p-5 shadow-sm h-full flex flex-col overflow-hidden">
+                    <div className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm h-full flex flex-col overflow-hidden">
                         <div className="mb-4 flex-shrink-0">
                             <h3 className="text-sm font-bold text-blue-900 uppercase tracking-wide border-l-4 border-blue-900 pl-3">
                                 Biểu đồ trực quan
                             </h3>
-                            <p className="text-xs text-gray-400 pl-4 mt-1">
-                                {user.role === 'GVBM' ? 'So sánh các lớp' : `Tỷ lệ đánh giá theo ${getTabLabel(activeTab).toLowerCase()}`}
+
+                            <p className="text-[11px] text-rose-600 font-semibold italic pl-4">
+                                * Biểu đồ phân bố tỉ lệ đánh giá (Đơn vị tính: % trên tổng sĩ số mỗi lớp)
                             </p>
                         </div>
                         <div className="flex-1 w-full min-h-0 overflow-y-auto custom-scrollbar pr-2">
-                            {renderChart(singleTierData, Math.max(450, singleTierData.length * 60))}
+                            {renderChart(singleTierData, Math.max(350, singleTierData.length * 50))}
                         </div>
                     </div>
                 </div>
@@ -795,10 +853,10 @@ const DashboardPage: React.FC<DashboardPageProps> = ({
                 {/* Right: Table */}
                 <div className="lg:col-span-7 flex flex-col h-full">
                     <div className="bg-white border border-gray-200 rounded-lg shadow-sm h-full flex flex-col">
-                        <div className="px-5 py-4 border-b border-gray-100 flex justify-between items-center bg-blue-50/30 rounded-t-lg flex-wrap gap-2">
+                        <div className="px-4 py-3 border-b border-gray-100 flex justify-between items-center bg-blue-50/30 rounded-t-lg flex-wrap gap-2">
                              <div className="flex items-center gap-3">
-                                <h3 className="text-sm font-bold text-blue-900 uppercase tracking-wide">
-                                    Bảng chi tiết tổng hợp
+                                <h3 className="text-sm font-bold text-blue-900 uppercase tracking-wide whitespace-nowrap">
+                                    Bảng chi tiết
                                 </h3>
                                 {/* Subject Dropdown for Single Tier (GVCN ALL mode) */}
                                 {user.role !== 'GVBM' && currentClassId === 'ALL' && (
